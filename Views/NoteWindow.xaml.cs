@@ -85,6 +85,8 @@ public partial class NoteWindow : Window
         NoteRichTextBox.GotKeyboardFocus += (_, _) => UpdateFormatToolbarVisibility();
         NoteRichTextBox.LostKeyboardFocus += (_, _) => UpdateFormatToolbarVisibility();
         NoteRichTextBox.PreviewMouseLeftButtonDown += NoteRichTextBox_PreviewMouseLeftButtonDown;
+        NoteRichTextBox.PreviewDragOver += NoteWindow_DragOver;
+        NoteRichTextBox.PreviewDrop += NoteWindow_Drop;
         DataObject.AddPastingHandler(NoteRichTextBox, OnRichTextPaste);
 
         PreviewKeyDown += NoteWindow_PreviewKeyDown;
@@ -640,6 +642,7 @@ public partial class NoteWindow : Window
         if (TryGetDroppedImagePath(e.Data, out string? path) && path is not null)
         {
             SetImageFromFile(path);
+            e.Handled = true;
         }
     }
 
