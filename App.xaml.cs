@@ -34,6 +34,7 @@ public partial class App : System.Windows.Application
 
         RegisterGlobalHotkey();
         _manager.RestoreOrCreateInitial();
+        ShowManagerWindow();
     }
 
     private void ShowManagerWindow()

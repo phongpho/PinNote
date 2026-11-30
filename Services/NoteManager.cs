@@ -38,12 +38,6 @@ public sealed class NoteManager
     public void RestoreOrCreateInitial()
     {
         List<NoteItem> saved = _storage.LoadNotes();
-        if (saved.Count == 0)
-        {
-            CreateEmptyNote();
-            return;
-        }
-
         foreach (NoteItem item in saved)
         {
             SpawnWindow(item);

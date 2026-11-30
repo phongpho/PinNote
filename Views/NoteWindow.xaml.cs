@@ -45,6 +45,8 @@ public partial class NoteWindow : Window
     private bool _isInitializingText;
     private bool _isSyncingToolbar;
     private bool _richContentDirty;
+    private Image? _selectedInlineImage;
+    private InlineImageAdorner? _selectedImageAdorner;
 
     public string NoteId => _item.Id;
     public NoteItem Item => _item;
@@ -82,6 +84,7 @@ public partial class NoteWindow : Window
 
         NoteRichTextBox.GotKeyboardFocus += (_, _) => UpdateFormatToolbarVisibility();
         NoteRichTextBox.LostKeyboardFocus += (_, _) => UpdateFormatToolbarVisibility();
+        NoteRichTextBox.PreviewMouseLeftButtonDown += NoteRichTextBox_PreviewMouseLeftButtonDown;
         DataObject.AddPastingHandler(NoteRichTextBox, OnRichTextPaste);
 
         PreviewKeyDown += NoteWindow_PreviewKeyDown;
@@ -342,6 +345,78 @@ public partial class NoteWindow : Window
         _richContentDirty = true;
         UpdatePlainTextPreview();
         _manager.RequestSave();
+    }
+
+    private void NoteRichTextBox_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        HitTestResult? result = VisualTreeHelper.HitTest(NoteRichTextBox, e.GetPosition(NoteRichTextBox));
+        if (result?.VisualHit is Image hitImage)
+        {
+            SelectInlineImage(hitImage);
+            e.Handled = true;
+            return;
+        }
+
+        ClearInlineImageSelection();
+    }
+
+    private void SelectInlineImage(Image img)
+    {
+        if (ReferenceEquals(_selectedInlineImage, img))
+            return;
+
+        ClearInlineImageSelection();
+        _selectedInlineImage = img;
+
+        AdornerLayer? layer = AdornerLayer.GetAdornerLayer(img);
+        if (layer is not null)
+        {
+            _selectedImageAdorner = new InlineImageAdorner(
+                img,
+                onModified: () =>
+                {
+                    _richContentDirty = true;
+                    _manager.RequestSave();
+                },
+                onCropRequested: OpenCropForInlineImage);
+            layer.Add(_selectedImageAdorner);
+        }
+    }
+
+    private void ClearInlineImageSelection()
+    {
+        if (_selectedInlineImage is not null && _selectedImageAdorner is not null)
+        {
+            AdornerLayer? layer = AdornerLayer.GetAdornerLayer(_selectedInlineImage);
+            layer?.Remove(_selectedImageAdorner);
+        }
+
+        _selectedImageAdorner = null;
+        _selectedInlineImage = null;
+    }
+
+    private void OpenCropForInlineImage(Image img)
+    {
+        if (img.Source is not BitmapSource sourceBitmap)
+            return;
+
+        var cropWin = new CropWindow(sourceBitmap);
+        if (cropWin.ShowDialog() == true && cropWin.CroppedResult is not null)
+        {
+            BitmapSource cropped = cropWin.CroppedResult;
+            DpiScale dpi = VisualTreeHelper.GetDpi(this);
+            double scaleX = dpi.DpiScaleX > 0 ? dpi.DpiScaleX : 1.0;
+            double maxInlineWidth = Math.Max(80, ActualWidth - 36);
+
+            img.Source = cropped;
+            img.Stretch = Stretch.Uniform;
+            img.Width = Math.Min(cropped.PixelWidth / scaleX, maxInlineWidth);
+            img.Height = double.NaN;
+
+            ClearInlineImageSelection();
+            _richContentDirty = true;
+            _manager.RequestSave();
+        }
     }
 
     private void OnRichTextPaste(object sender, DataObjectPastingEventArgs e)
