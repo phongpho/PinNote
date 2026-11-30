@@ -349,8 +349,29 @@ public partial class NoteWindow : Window
 
     private void NoteRichTextBox_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
-        HitTestResult? result = VisualTreeHelper.HitTest(NoteRichTextBox, e.GetPosition(NoteRichTextBox));
-        if (result?.VisualHit is Image hitImage)
+        if (_selectedImageAdorner is not null &&
+            e.OriginalSource is DependencyObject sourceObj &&
+            IsDescendantOf(sourceObj, _selectedImageAdorner))
+        {
+            return;
+        }
+
+        Image? hitImage = null;
+        VisualTreeHelper.HitTest(
+            NoteRichTextBox,
+            null,
+            result =>
+            {
+                if (result.VisualHit is Image img)
+                {
+                    hitImage = img;
+                    return HitTestResultBehavior.Stop;
+                }
+                return HitTestResultBehavior.Continue;
+            },
+            new PointHitTestParameters(e.GetPosition(NoteRichTextBox)));
+
+        if (hitImage is not null)
         {
             SelectInlineImage(hitImage);
             e.Handled = true;
@@ -358,6 +379,22 @@ public partial class NoteWindow : Window
         }
 
         ClearInlineImageSelection();
+    }
+
+    private static bool IsDescendantOf(DependencyObject child, DependencyObject parent)
+    {
+        DependencyObject? current = child;
+        while (current is not null)
+        {
+            if (ReferenceEquals(current, parent))
+                return true;
+
+            current = current is Visual or System.Windows.Media.Media3D.Visual3D
+                ? VisualTreeHelper.GetParent(current)
+                : LogicalTreeHelper.GetParent(current);
+        }
+
+        return false;
     }
 
     private void SelectInlineImage(Image img)
@@ -400,7 +437,10 @@ public partial class NoteWindow : Window
         if (img.Source is not BitmapSource sourceBitmap)
             return;
 
-        var cropWin = new CropWindow(sourceBitmap);
+        var cropWin = new CropWindow(sourceBitmap)
+        {
+            Topmost = _item.AlwaysOnTop
+        };
         if (cropWin.ShowDialog() == true && cropWin.CroppedResult is not null)
         {
             BitmapSource cropped = cropWin.CroppedResult;
