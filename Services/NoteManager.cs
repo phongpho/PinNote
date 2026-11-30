@@ -148,6 +148,7 @@ public sealed class NoteManager
         if (_windows.Remove(window))
         {
             _storage.DeleteImage(window.Item.ImageFileName);
+            _storage.DeleteRichDocument(window.Item.Id);
             window.Close();
             FlushSave();
             NotifyNotesChanged();
@@ -163,6 +164,10 @@ public sealed class NoteManager
     public void FlushSave()
     {
         _saveTimer.Stop();
+        foreach (NoteWindow win in _windows)
+        {
+            win.SaveRichContentIfNeeded();
+        }
         _storage.SaveNotes(_windows.Select(w => w.Item));
     }
 

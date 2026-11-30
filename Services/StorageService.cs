@@ -1,7 +1,10 @@
 using System.IO;
 using System.Text.Json;
+using System.Windows;
+using System.Windows.Documents;
 using System.Windows.Media.Imaging;
 using PinNote.Models;
+using DataFormats = System.Windows.DataFormats;
 
 namespace PinNote.Services;
 
@@ -15,6 +18,7 @@ public sealed class StorageService
 
     private readonly string _appDataDir;
     private readonly string _imagesDir;
+    private readonly string _docsDir;
     private readonly string _notesFilePath;
 
     public StorageService()
@@ -23,9 +27,11 @@ public sealed class StorageService
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "PinNote");
         _imagesDir = Path.Combine(_appDataDir, "images");
+        _docsDir = Path.Combine(_appDataDir, "docs");
         _notesFilePath = Path.Combine(_appDataDir, "notes.json");
 
         Directory.CreateDirectory(_imagesDir);
+        Directory.CreateDirectory(_docsDir);
     }
 
     public static bool IsSupportedImageFile(string path)
@@ -100,6 +106,48 @@ public sealed class StorageService
         catch
         {
             // Ignore cleanup errors if file is momentarily busy.
+        }
+    }
+
+    public void SaveRichDocument(string noteId, FlowDocument document)
+    {
+        Directory.CreateDirectory(_docsDir);
+        string path = Path.Combine(_docsDir, $"{noteId}.xamlpkg");
+        var range = new TextRange(document.ContentStart, document.ContentEnd);
+        using var fs = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None);
+        range.Save(fs, DataFormats.XamlPackage);
+    }
+
+    public bool LoadRichDocument(string noteId, FlowDocument document)
+    {
+        string path = Path.Combine(_docsDir, $"{noteId}.xamlpkg");
+        if (!File.Exists(path))
+            return false;
+
+        try
+        {
+            var range = new TextRange(document.ContentStart, document.ContentEnd);
+            using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+            range.Load(fs, DataFormats.XamlPackage);
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    public void DeleteRichDocument(string noteId)
+    {
+        string path = Path.Combine(_docsDir, $"{noteId}.xamlpkg");
+        try
+        {
+            if (File.Exists(path))
+                File.Delete(path);
+        }
+        catch
+        {
+            // Ignore cleanup errors.
         }
     }
 

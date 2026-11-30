@@ -1,7 +1,9 @@
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -13,8 +15,11 @@ using Brush = System.Windows.Media.Brush;
 using Color = System.Windows.Media.Color;
 using ColorConverter = System.Windows.Media.ColorConverter;
 using DataFormats = System.Windows.DataFormats;
+using DataObject = System.Windows.DataObject;
 using DragDropEffects = System.Windows.DragDropEffects;
 using DragEventArgs = System.Windows.DragEventArgs;
+using FontFamily = System.Windows.Media.FontFamily;
+using Image = System.Windows.Controls.Image;
 using KeyEventArgs = System.Windows.Input.KeyEventArgs;
 using OpenFileDialog = Microsoft.Win32.OpenFileDialog;
 using SolidColorBrush = System.Windows.Media.SolidColorBrush;
@@ -23,6 +28,13 @@ namespace PinNote.Views;
 
 public partial class NoteWindow : Window
 {
+    private static readonly string[] FontOptions =
+    [
+        "Segoe UI", "Arial", "Calibri", "Times New Roman", "Georgia", "Consolas", "Verdana", "Tahoma"
+    ];
+
+    private static readonly double[] SizeOptions = [11, 12, 14, 16, 18, 20, 24, 28];
+
     private readonly NoteItem _item;
     private readonly StorageService _storage;
     private readonly NoteManager _manager;
@@ -31,6 +43,8 @@ public partial class NoteWindow : Window
     private double _aspectRatio;
     private IntPtr _hwnd;
     private bool _isInitializingText;
+    private bool _isSyncingToolbar;
+    private bool _richContentDirty;
 
     public string NoteId => _item.Id;
     public NoteItem Item => _item;
@@ -44,6 +58,9 @@ public partial class NoteWindow : Window
         _storage = storage;
         _manager = manager;
 
+        FontFamilyCombo.ItemsSource = FontOptions;
+        FontSizeCombo.ItemsSource = SizeOptions;
+
         Left = _item.Left;
         Top = _item.Top;
         Width = _item.Width;
@@ -54,12 +71,18 @@ public partial class NoteWindow : Window
         {
             HoverOverlay.Visibility = Visibility.Visible;
             ResizeThumb.Visibility = Visibility.Visible;
+            UpdateFormatToolbarVisibility();
         };
         MouseLeave += (_, _) =>
         {
             HoverOverlay.Visibility = Visibility.Collapsed;
             ResizeThumb.Visibility = Visibility.Collapsed;
+            UpdateFormatToolbarVisibility();
         };
+
+        NoteRichTextBox.GotKeyboardFocus += (_, _) => UpdateFormatToolbarVisibility();
+        NoteRichTextBox.LostKeyboardFocus += (_, _) => UpdateFormatToolbarVisibility();
+        DataObject.AddPastingHandler(NoteRichTextBox, OnRichTextPaste);
 
         PreviewKeyDown += NoteWindow_PreviewKeyDown;
         PreviewMouseWheel += NoteWindow_PreviewMouseWheel;
@@ -112,6 +135,18 @@ public partial class NoteWindow : Window
         PinButton.ToolTip = _item.AlwaysOnTop ? "Pinned on Top (Click to Unpin)" : "Desktop Mode (Click to Pin on Top)";
     }
 
+    private void UpdateFormatToolbarVisibility()
+    {
+        if (!_item.IsTextNote)
+        {
+            FormatToolbar.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        bool show = IsMouseOver || NoteRichTextBox.IsKeyboardFocusWithin || FormatToolbar.IsKeyboardFocusWithin;
+        FormatToolbar.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+    }
+
     private void LoadExistingContent()
     {
         if (_item.IsTextNote)
@@ -131,8 +166,7 @@ public partial class NoteWindow : Window
             TextNoteContainer.Visibility = Visibility.Collapsed;
             EmptyPlaceholder.Visibility = Visibility.Visible;
             ResetSizeMenuItem.IsEnabled = false;
-            TextStyleMenuItem.Visibility = Visibility.Collapsed;
-            FontSizeMenuItem.Visibility = Visibility.Collapsed;
+            TextThemeMenuItem.Visibility = Visibility.Collapsed;
         }
     }
 
@@ -144,51 +178,79 @@ public partial class NoteWindow : Window
         EmptyPlaceholder.Visibility = Visibility.Collapsed;
         TextNoteContainer.Visibility = Visibility.Visible;
         ResetSizeMenuItem.IsEnabled = false;
-        TextStyleMenuItem.Visibility = Visibility.Visible;
-        FontSizeMenuItem.Visibility = Visibility.Visible;
+        TextThemeMenuItem.Visibility = Visibility.Visible;
 
         _isInitializingText = true;
-        NoteTextBox.Text = _item.TextContent ?? string.Empty;
-        NoteTextBox.FontSize = Math.Clamp(_item.FontSize, 10, 36);
+        NoteRichTextBox.FontFamily = new FontFamily(string.IsNullOrWhiteSpace(_item.FontFamily) ? "Segoe UI" : _item.FontFamily);
+        NoteRichTextBox.FontSize = Math.Clamp(_item.FontSize, 10, 36);
+
+        bool loaded = _storage.LoadRichDocument(_item.Id, NoteRichTextBox.Document);
+        if (!loaded)
+        {
+            NoteRichTextBox.Document.Blocks.Clear();
+            if (!string.IsNullOrEmpty(_item.TextContent))
+            {
+                NoteRichTextBox.Document.Blocks.Add(new Paragraph(new Run(_item.TextContent)));
+            }
+        }
+
         ApplyTextNoteTheme(_item.BackgroundColor);
+        SyncToolbarToSelection();
         _isInitializingText = false;
 
         if (focusEditor)
         {
-            Dispatcher.BeginInvoke(() => NoteTextBox.Focus());
+            Dispatcher.BeginInvoke(() => NoteRichTextBox.Focus());
         }
     }
 
     private void ApplyTextNoteTheme(string? hexColor)
     {
-        string colorCode = string.IsNullOrWhiteSpace(hexColor) ? "#202024" : hexColor;
+        string colorCode = string.Equals(hexColor, "#FFFFFF", StringComparison.OrdinalIgnoreCase)
+            ? "#FFFFFF"
+            : "#18181B";
         _item.BackgroundColor = colorCode;
 
-        Color bg = Color.FromRgb(0x20, 0x20, 0x24);
-        try
-        {
-            if (ColorConverter.ConvertFromString(colorCode) is Color parsed)
-                bg = parsed;
-        }
-        catch
-        {
-            // Fallback to default dark color.
-        }
+        bool isLight = string.Equals(colorCode, "#FFFFFF", StringComparison.OrdinalIgnoreCase);
+        Color bg = isLight ? Color.FromRgb(0xFF, 0xFF, 0xFF) : Color.FromRgb(0x18, 0x18, 0x1B);
 
         TextNoteContainer.Background = new SolidColorBrush(bg);
+        Background = new SolidColorBrush(bg);
 
-        // Choose crisp dark or light text based on perceived luminance.
-        double luminance = (0.299 * bg.R + 0.587 * bg.G + 0.114 * bg.B) / 255.0;
-        Brush fg = luminance > 0.6
+        Brush fg = isLight
             ? new SolidColorBrush(Color.FromRgb(0x18, 0x18, 0x1B))
             : new SolidColorBrush(Color.FromRgb(0xF4, 0xF4, 0xF5));
-        Brush subtleFg = luminance > 0.6
-            ? new SolidColorBrush(Color.FromArgb(0x99, 0x18, 0x18, 0x1B))
+        Brush subtleFg = isLight
+            ? new SolidColorBrush(Color.FromArgb(0x88, 0x18, 0x18, 0x1B))
             : new SolidColorBrush(Color.FromArgb(0x80, 0xFF, 0xFF, 0xFF));
+        Brush barBg = isLight
+            ? new SolidColorBrush(Color.FromArgb(0x10, 0x00, 0x00, 0x00))
+            : new SolidColorBrush(Color.FromArgb(0x18, 0xFF, 0xFF, 0xFF));
+        Brush borderBrush = isLight
+            ? new SolidColorBrush(Color.FromArgb(0x30, 0x00, 0x00, 0x00))
+            : new SolidColorBrush(Color.FromArgb(0x38, 0xFF, 0xFF, 0xFF));
 
-        NoteTextBox.Foreground = fg;
-        NoteTextBox.CaretBrush = fg;
+        NoteRichTextBox.Foreground = fg;
+        NoteRichTextBox.CaretBrush = fg;
         TextDragLabel.Foreground = subtleFg;
+        TextDragStrip.Background = barBg;
+        FormatToolbar.Background = barBg;
+        OuterBorder.BorderBrush = borderBrush;
+
+        BoldBtn.Foreground = fg;
+        ItalicBtn.Foreground = fg;
+        UnderlineBtn.Foreground = fg;
+        InsertImageBtn.Foreground = fg;
+        ToggleThemeBtn.Foreground = fg;
+    }
+
+    public void SaveRichContentIfNeeded()
+    {
+        if (_item.IsTextNote && _richContentDirty)
+        {
+            _storage.SaveRichDocument(_item.Id, NoteRichTextBox.Document);
+            _richContentDirty = false;
+        }
     }
 
     public void SetImageFromFile(string filePath)
@@ -196,8 +258,11 @@ public partial class NoteWindow : Window
         if (!StorageService.IsSupportedImageFile(filePath))
             return;
 
-        _item.IsTextNote = false;
-        _item.TextContent = null;
+        if (_item.IsTextNote)
+        {
+            InsertInlineImageFromFile(filePath);
+            return;
+        }
 
         string? oldFile = _item.ImageFileName;
         string savedName = _storage.SaveImageFromFile(filePath, _item.Id);
@@ -219,8 +284,11 @@ public partial class NoteWindow : Window
 
     public void SetImageFromClipboard(BitmapSource source)
     {
-        _item.IsTextNote = false;
-        _item.TextContent = null;
+        if (_item.IsTextNote)
+        {
+            InsertInlineBitmap(source);
+            return;
+        }
 
         string? oldFile = _item.ImageFileName;
         string savedName = _storage.SaveImageFromClipboard(source, _item.Id);
@@ -240,6 +308,55 @@ public partial class NoteWindow : Window
         }
     }
 
+    private void InsertInlineImageFromFile(string filePath)
+    {
+        var bitmap = new BitmapImage();
+        bitmap.BeginInit();
+        bitmap.CacheOption = BitmapCacheOption.OnLoad;
+        bitmap.UriSource = new Uri(filePath, UriKind.Absolute);
+        bitmap.EndInit();
+        bitmap.Freeze();
+
+        InsertInlineBitmap(bitmap);
+    }
+
+    private void InsertInlineBitmap(BitmapSource bitmap)
+    {
+        DpiScale dpi = VisualTreeHelper.GetDpi(this);
+        double scaleX = dpi.DpiScaleX > 0 ? dpi.DpiScaleX : 1.0;
+        double naturalWidth = bitmap.PixelWidth / scaleX;
+        double maxInlineWidth = Math.Max(80, ActualWidth - 36);
+
+        var img = new Image
+        {
+            Source = bitmap,
+            Stretch = Stretch.Uniform,
+            Width = Math.Min(naturalWidth, maxInlineWidth),
+            Margin = new Thickness(0, 4, 0, 4)
+        };
+        RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality);
+
+        TextPointer caret = NoteRichTextBox.CaretPosition;
+        new InlineUIContainer(img, caret);
+
+        _richContentDirty = true;
+        UpdatePlainTextPreview();
+        _manager.RequestSave();
+    }
+
+    private void OnRichTextPaste(object sender, DataObjectPastingEventArgs e)
+    {
+        if (e.DataObject.GetDataPresent(DataFormats.Bitmap) || System.Windows.Clipboard.ContainsImage())
+        {
+            BitmapSource? img = System.Windows.Clipboard.GetImage();
+            if (img is not null)
+            {
+                e.CancelCommand();
+                InsertInlineBitmap(img);
+            }
+        }
+    }
+
     private void SetBitmap(BitmapSource bitmap, bool applyDefaultSize)
     {
         _currentBitmap = bitmap;
@@ -251,8 +368,7 @@ public partial class NoteWindow : Window
         TextNoteContainer.Visibility = Visibility.Collapsed;
         EmptyPlaceholder.Visibility = Visibility.Collapsed;
         ResetSizeMenuItem.IsEnabled = true;
-        TextStyleMenuItem.Visibility = Visibility.Collapsed;
-        FontSizeMenuItem.Visibility = Visibility.Collapsed;
+        TextThemeMenuItem.Visibility = Visibility.Collapsed;
 
         if (applyDefaultSize)
         {
@@ -335,7 +451,7 @@ public partial class NoteWindow : Window
 
     private void ResizeThumb_DragDelta(object sender, DragDeltaEventArgs e)
     {
-        double newW = Math.Max(120, Width + e.HorizontalChange);
+        double newW;
         double newH;
 
         if (!_item.IsTextNote && _currentBitmap is not null && _aspectRatio > 0)
@@ -350,7 +466,8 @@ public partial class NoteWindow : Window
         }
         else
         {
-            newH = Math.Max(80, Height + e.VerticalChange);
+            newW = Math.Max(180, Width + e.HorizontalChange);
+            newH = Math.Max(100, Height + e.VerticalChange);
         }
 
         Width = Math.Round(newW);
@@ -362,18 +479,7 @@ public partial class NoteWindow : Window
     private void NoteWindow_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
     {
         if (_item.IsTextNote)
-        {
-            if (Keyboard.Modifiers.HasFlag(ModifierKeys.Control))
-            {
-                double nextSize = Math.Clamp(_item.FontSize + (e.Delta > 0 ? 1 : -1), 10, 36);
-                _item.FontSize = nextSize;
-                NoteTextBox.FontSize = nextSize;
-                _manager.RequestSave();
-                e.Handled = true;
-            }
-
             return;
-        }
 
         if (_currentBitmap is null || _aspectRatio <= 0)
             return;
@@ -400,8 +506,7 @@ public partial class NoteWindow : Window
     {
         if (e.Key == Key.V && Keyboard.Modifiers.HasFlag(ModifierKeys.Control))
         {
-            // In text note mode, let TextBox handle regular text paste unless clipboard only has an image.
-            if (_item.IsTextNote && NoteTextBox.IsKeyboardFocusWithin && System.Windows.Clipboard.ContainsText())
+            if (_item.IsTextNote && NoteRichTextBox.IsKeyboardFocusWithin)
                 return;
 
             TryPasteClipboardIntoThisNote();
@@ -473,21 +578,95 @@ public partial class NoteWindow : Window
         {
             _item.TextContent = System.Windows.Clipboard.GetText();
             ActivateTextNoteMode(focusEditor: true);
+            _richContentDirty = true;
             _manager.RequestSave();
             _manager.NotifyNotesChanged();
         }
     }
 
-    private void NoteTextBox_TextChanged(object sender, System.Windows.Controls.TextChangedEventArgs e)
+    private void UpdatePlainTextPreview()
+    {
+        string text = new TextRange(NoteRichTextBox.Document.ContentStart, NoteRichTextBox.Document.ContentEnd).Text.Trim();
+        if (text.Length > 100)
+            text = text[..100];
+        _item.TextContent = text;
+    }
+
+    private void NoteRichTextBox_TextChanged(object sender, TextChangedEventArgs e)
     {
         if (_isInitializingText)
             return;
 
-        _item.TextContent = NoteTextBox.Text;
+        _richContentDirty = true;
+        UpdatePlainTextPreview();
         _manager.RequestSave();
     }
 
-    private void NoteTextBox_LostFocus(object sender, RoutedEventArgs e)
+    private void NoteRichTextBox_SelectionChanged(object sender, RoutedEventArgs e)
+    {
+        SyncToolbarToSelection();
+    }
+
+    private void SyncToolbarToSelection()
+    {
+        _isSyncingToolbar = true;
+        try
+        {
+            object fontObj = NoteRichTextBox.Selection.GetPropertyValue(TextElement.FontFamilyProperty);
+            if (fontObj is FontFamily ff)
+            {
+                string match = FontOptions.FirstOrDefault(f => string.Equals(f, ff.Source, StringComparison.OrdinalIgnoreCase))
+                    ?? FontOptions[0];
+                FontFamilyCombo.SelectedItem = match;
+            }
+
+            object sizeObj = NoteRichTextBox.Selection.GetPropertyValue(TextElement.FontSizeProperty);
+            if (sizeObj is double sz)
+            {
+                double closest = SizeOptions.OrderBy(s => Math.Abs(s - sz)).First();
+                FontSizeCombo.SelectedItem = closest;
+            }
+        }
+        finally
+        {
+            _isSyncingToolbar = false;
+        }
+    }
+
+    private void FontFamilyCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_isSyncingToolbar || FontFamilyCombo.SelectedItem is not string fontName)
+            return;
+
+        var ff = new FontFamily(fontName);
+        if (NoteRichTextBox.Selection.IsEmpty)
+        {
+            _item.FontFamily = fontName;
+            NoteRichTextBox.FontFamily = ff;
+        }
+        NoteRichTextBox.Selection.ApplyPropertyValue(TextElement.FontFamilyProperty, ff);
+        _richContentDirty = true;
+        _manager.RequestSave();
+        NoteRichTextBox.Focus();
+    }
+
+    private void FontSizeCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_isSyncingToolbar || FontSizeCombo.SelectedItem is not double size)
+            return;
+
+        if (NoteRichTextBox.Selection.IsEmpty)
+        {
+            _item.FontSize = size;
+            NoteRichTextBox.FontSize = size;
+        }
+        NoteRichTextBox.Selection.ApplyPropertyValue(TextElement.FontSizeProperty, size);
+        _richContentDirty = true;
+        _manager.RequestSave();
+        NoteRichTextBox.Focus();
+    }
+
+    private void NoteRichTextBox_LostFocus(object sender, RoutedEventArgs e)
     {
         _manager.NotifyNotesChanged();
     }
@@ -495,8 +674,21 @@ public partial class NoteWindow : Window
     private void SwitchToTextNote_Click(object sender, RoutedEventArgs e)
     {
         ActivateTextNoteMode(focusEditor: true);
+        _richContentDirty = true;
         _manager.RequestSave();
         _manager.NotifyNotesChanged();
+    }
+
+    private void InsertInlineImage_Click(object sender, RoutedEventArgs e) => PromptOpenImageFile();
+
+    private void ToggleThemeBtn_Click(object sender, RoutedEventArgs e)
+    {
+        string next = string.Equals(_item.BackgroundColor, "#FFFFFF", StringComparison.OrdinalIgnoreCase)
+            ? "#18181B"
+            : "#FFFFFF";
+        ApplyTextNoteTheme(next);
+        _manager.RequestSave();
+        NoteRichTextBox.Focus();
     }
 
     public void TogglePinPublic() => TogglePin();
@@ -543,17 +735,6 @@ public partial class NoteWindow : Window
         if (sender is System.Windows.Controls.MenuItem { Tag: string hex })
         {
             ApplyTextNoteTheme(hex);
-            _manager.RequestSave();
-        }
-    }
-
-    private void FontSizeMenuItem_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is System.Windows.Controls.MenuItem { Tag: string sizeStr } &&
-            double.TryParse(sizeStr, CultureInfo.InvariantCulture, out double fontSize))
-        {
-            _item.FontSize = fontSize;
-            NoteTextBox.FontSize = fontSize;
             _manager.RequestSave();
         }
     }

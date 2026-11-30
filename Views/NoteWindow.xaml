@@ -6,19 +6,19 @@
         ResizeMode="NoResize"
         ShowInTaskbar="False"
         AllowDrop="True"
-        Background="#1E1E1E"
+        Background="#18181B"
         SnapsToDevicePixels="True"
         UseLayoutRounding="True">
 
     <Window.Resources>
         <Style x:Key="OverlayButtonStyle" TargetType="Button">
-            <Setter Property="Width" Value="26"/>
-            <Setter Property="Height" Value="26"/>
+            <Setter Property="Width" Value="24"/>
+            <Setter Property="Height" Value="24"/>
             <Setter Property="Foreground" Value="#F3F3F3"/>
             <Setter Property="Background" Value="#B01E1E1E"/>
             <Setter Property="BorderThickness" Value="0"/>
             <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontSize" Value="11"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
@@ -37,6 +37,35 @@
                 </Setter.Value>
             </Setter>
         </Style>
+
+        <Style x:Key="MiniToolButtonStyle" TargetType="Button">
+            <Setter Property="MinWidth" Value="22"/>
+            <Setter Property="Height" Value="22"/>
+            <Setter Property="Padding" Value="5,0"/>
+            <Setter Property="Margin" Value="0,0,3,0"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="#D4D4D8"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FontSize" Value="11.5"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd"
+                                Background="{TemplateBinding Background}"
+                                CornerRadius="4"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#30808080"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </Window.Resources>
 
     <Window.ContextMenu>
@@ -48,17 +77,9 @@
             <MenuItem x:Name="ResetSizeMenuItem"
                       Header="Reset to 1:1 Original Size"
                       Click="ResetSizeMenuItem_Click"/>
-            <MenuItem x:Name="TextStyleMenuItem" Header="Màu nền (Note chữ)">
-                <MenuItem Header="Tối (Mặc định)" Tag="#202024" Click="ColorMenuItem_Click"/>
-                <MenuItem Header="Vàng" Tag="#FEF08A" Click="ColorMenuItem_Click"/>
-                <MenuItem Header="Xanh dương" Tag="#DBEAFE" Click="ColorMenuItem_Click"/>
-                <MenuItem Header="Xanh lá" Tag="#DCFCE7" Click="ColorMenuItem_Click"/>
-            </MenuItem>
-            <MenuItem x:Name="FontSizeMenuItem" Header="Cỡ chữ">
-                <MenuItem Header="12 px" Tag="12" Click="FontSizeMenuItem_Click"/>
-                <MenuItem Header="14 px (Mặc định)" Tag="14" Click="FontSizeMenuItem_Click"/>
-                <MenuItem Header="16 px" Tag="16" Click="FontSizeMenuItem_Click"/>
-                <MenuItem Header="20 px" Tag="20" Click="FontSizeMenuItem_Click"/>
+            <MenuItem x:Name="TextThemeMenuItem" Header="Màu nền (Note chữ)">
+                <MenuItem Header="Đen" Tag="#18181B" Click="ColorMenuItem_Click"/>
+                <MenuItem Header="Trắng" Tag="#FFFFFF" Click="ColorMenuItem_Click"/>
             </MenuItem>
             <MenuItem Header="Opacity">
                 <MenuItem Header="100%" Tag="1.0" Click="OpacityMenuItem_Click"/>
@@ -67,7 +88,7 @@
                 <MenuItem Header="50%" Tag="0.5" Click="OpacityMenuItem_Click"/>
             </MenuItem>
             <Separator/>
-            <MenuItem Header="Paste Image into This Note (Ctrl+V)" Click="PasteIntoNoteMenuItem_Click"/>
+            <MenuItem Header="Paste Image (Ctrl+V)" Click="PasteIntoNoteMenuItem_Click"/>
             <MenuItem Header="Open Image File..." Click="OpenFileMenuItem_Click"/>
             <MenuItem Header="New Note from Clipboard" Click="NewFromClipboardMenuItem_Click"/>
             <Separator/>
@@ -76,50 +97,111 @@
     </Window.ContextMenu>
 
     <Grid>
-        <!-- Main Image -->
+        <!-- Main Image Note -->
         <Image x:Name="NoteImage"
                Stretch="Fill"
                RenderOptions.BitmapScalingMode="HighQuality"
                SnapsToDevicePixels="True"
                MouseLeftButtonDown="NoteImage_MouseLeftButtonDown"/>
 
-        <!-- Text Note Container -->
+        <!-- Minimalist Rich Text + Image Note Container -->
         <Grid x:Name="TextNoteContainer"
-              Background="#202024"
+              Background="#18181B"
               Visibility="Collapsed">
             <Grid.RowDefinitions>
-                <RowDefinition Height="24"/>
+                <RowDefinition Height="22"/>
+                <RowDefinition Height="Auto"/>
                 <RowDefinition Height="*"/>
             </Grid.RowDefinitions>
 
-            <!-- Drag Handle Strip -->
+            <!-- Minimal Top Drag Handle -->
             <Border x:Name="TextDragStrip"
                     Grid.Row="0"
-                    Background="#18000000"
+                    Background="#14000000"
                     Cursor="SizeAll"
                     MouseLeftButtonDown="NoteImage_MouseLeftButtonDown">
-                <TextBlock Text="Note"
-                           FontSize="10.5"
-                           Foreground="#80FFFFFF"
+                <TextBlock x:Name="TextDragLabel"
+                           Text="Note"
+                           FontSize="10"
+                           Foreground="#66FFFFFF"
                            VerticalAlignment="Center"
-                           Margin="10,0,0,0"
-                           x:Name="TextDragLabel"/>
+                           Margin="10,0,0,0"/>
             </Border>
 
-            <TextBox x:Name="NoteTextBox"
-                     Grid.Row="1"
-                     Background="Transparent"
-                     Foreground="#F4F4F5"
-                     CaretBrush="#F4F4F5"
-                     BorderThickness="0"
-                     Padding="12,8,12,12"
-                     FontSize="14"
-                     FontFamily="Segoe UI"
-                     AcceptsReturn="True"
-                     TextWrapping="Wrap"
-                     VerticalScrollBarVisibility="Auto"
-                     TextChanged="NoteTextBox_TextChanged"
-                     LostFocus="NoteTextBox_LostFocus"/>
+            <!-- Minimalist Formatting Bar (shown on hover or focus) -->
+            <Border x:Name="FormatToolbar"
+                    Grid.Row="1"
+                    Background="#1C000000"
+                    Padding="6,3"
+                    Visibility="Collapsed">
+                <WrapPanel VerticalAlignment="Center">
+                    <ComboBox x:Name="FontFamilyCombo"
+                              Width="102"
+                              Height="22"
+                              FontSize="11"
+                              Margin="0,0,4,0"
+                              SelectionChanged="FontFamilyCombo_SelectionChanged"/>
+                    <ComboBox x:Name="FontSizeCombo"
+                              Width="46"
+                              Height="22"
+                              FontSize="11"
+                              Margin="0,0,4,0"
+                              SelectionChanged="FontSizeCombo_SelectionChanged"/>
+                    <Button x:Name="BoldBtn"
+                            Style="{StaticResource MiniToolButtonStyle}"
+                            Content="B"
+                            FontWeight="Bold"
+                            ToolTip="In đậm (Ctrl+B)"
+                            Command="EditingCommands.ToggleBold"
+                            CommandTarget="{Binding ElementName=NoteRichTextBox}"/>
+                    <Button x:Name="ItalicBtn"
+                            Style="{StaticResource MiniToolButtonStyle}"
+                            Content="I"
+                            FontStyle="Italic"
+                            ToolTip="In nghiêng (Ctrl+I)"
+                            Command="EditingCommands.ToggleItalic"
+                            CommandTarget="{Binding ElementName=NoteRichTextBox}"/>
+                    <Button x:Name="UnderlineBtn"
+                            Style="{StaticResource MiniToolButtonStyle}"
+                            Content="U"
+                            ToolTip="Gạch chân (Ctrl+U)"
+                            Command="EditingCommands.ToggleUnderline"
+                            CommandTarget="{Binding ElementName=NoteRichTextBox}"/>
+                    <Button x:Name="InsertImageBtn"
+                            Style="{StaticResource MiniToolButtonStyle}"
+                            Content="🖼"
+                            ToolTip="Chèn ảnh vào note"
+                            Click="InsertInlineImage_Click"/>
+                    <Button x:Name="ToggleThemeBtn"
+                            Style="{StaticResource MiniToolButtonStyle}"
+                            Content="◐"
+                            ToolTip="Đổi nền Đen / Trắng"
+                            Click="ToggleThemeBtn_Click"/>
+                </WrapPanel>
+            </Border>
+
+            <!-- Word-like RichTextBox -->
+            <RichTextBox x:Name="NoteRichTextBox"
+                         Grid.Row="2"
+                         Background="Transparent"
+                         Foreground="#F4F4F5"
+                         CaretBrush="#F4F4F5"
+                         BorderThickness="0"
+                         Padding="10,8,10,10"
+                         FontSize="14"
+                         FontFamily="Segoe UI"
+                         AcceptsReturn="True"
+                         AcceptsTab="True"
+                         VerticalScrollBarVisibility="Auto"
+                         TextChanged="NoteRichTextBox_TextChanged"
+                         SelectionChanged="NoteRichTextBox_SelectionChanged"
+                         LostFocus="NoteRichTextBox_LostFocus">
+                <RichTextBox.Resources>
+                    <Style TargetType="{x:Type Paragraph}">
+                        <Setter Property="Margin" Value="0,0,0,4"/>
+                    </Style>
+                </RichTextBox.Resources>
+            </RichTextBox>
         </Grid>
 
         <!-- Empty Drop/Paste Placeholder -->
@@ -162,7 +244,8 @@
         </Border>
 
         <!-- Subtle 1px Border Overlay -->
-        <Border BorderBrush="#38FFFFFF"
+        <Border x:Name="OuterBorder"
+                BorderBrush="#38FFFFFF"
                 BorderThickness="1"
                 IsHitTestVisible="False"/>
 
@@ -171,7 +254,7 @@
                     Orientation="Horizontal"
                     HorizontalAlignment="Right"
                     VerticalAlignment="Top"
-                    Margin="6"
+                    Margin="4"
                     Visibility="Collapsed">
             <Button x:Name="PinButton"
                     Style="{StaticResource OverlayButtonStyle}"
@@ -199,7 +282,7 @@
                 <ControlTemplate TargetType="Thumb">
                     <Border Background="Transparent">
                         <Path Data="M 11,3 L 3,11 M 11,7 L 7,11"
-                              Stroke="#AAFFFFFF"
+                              Stroke="#AA888888"
                               StrokeThickness="1.5"
                               StrokeStartLineCap="Round"
                               StrokeEndLineCap="Round"/>
