@@ -114,7 +114,7 @@ public sealed class StorageService
         Directory.CreateDirectory(_docsDir);
         string path = Path.Combine(_docsDir, $"{noteId}.xamlpkg");
         var range = new TextRange(document.ContentStart, document.ContentEnd);
-        using var fs = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None);
+        using var fs = new FileStream(path, FileMode.Create, FileAccess.ReadWrite, FileShare.None);
         range.Save(fs, DataFormats.XamlPackage);
     }
 
