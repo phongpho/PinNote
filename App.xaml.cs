@@ -34,7 +34,13 @@ public partial class App : System.Windows.Application
 
         RegisterGlobalHotkey();
         _manager.RestoreOrCreateInitial();
-        ShowManagerWindow();
+
+        bool startMinimized = e.Args.Any(arg =>
+            string.Equals(arg, "--minimized", StringComparison.OrdinalIgnoreCase));
+        if (!startMinimized)
+        {
+            ShowManagerWindow();
+        }
     }
 
     private void ShowManagerWindow()
