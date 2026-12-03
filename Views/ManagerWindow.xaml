@@ -2,10 +2,10 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="PinNote — Quản lý Note"
-        Width="600"
-        Height="480"
-        MinWidth="500"
-        MinHeight="340"
+        Width="660"
+        Height="510"
+        MinWidth="540"
+        MinHeight="360"
         WindowStartupLocation="CenterScreen"
         Background="#18181B"
         Foreground="#F4F4F5"
@@ -83,7 +83,7 @@
 
         <!-- Header -->
         <DockPanel Grid.Row="0" Margin="0,0,0,12">
-            <StackPanel>
+            <StackPanel DockPanel.Dock="Left">
                 <TextBlock Text="PinNote"
                            FontSize="18"
                            FontWeight="Bold"
@@ -92,6 +92,21 @@
                            FontSize="12"
                            Foreground="#A1A1AA"
                            Margin="0,2,0,0"/>
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                <Button x:Name="NotesTabButton"
+                        Style="{StaticResource PrimaryButtonStyle}"
+                        Content="Ghi chú"
+                        Margin="0,0,6,0"
+                        Click="NotesTab_Click"/>
+                <Button x:Name="RemindersTabButton"
+                        Style="{StaticResource ActionButtonStyle}"
+                        Content="Lịch nhắc (0)"
+                        Margin="0,0,8,0"
+                        Click="RemindersTab_Click"/>
+                <Button Style="{StaticResource ActionButtonStyle}"
+                        Content="⚙ Cài đặt AI"
+                        Click="OpenSettings_Click"/>
             </StackPanel>
         </DockPanel>
 
@@ -110,9 +125,10 @@
                     Margin="0,0,8,6"
                     Click="NewTextNote_Click"/>
             <Button Style="{StaticResource ActionButtonStyle}"
-                    Content="+ Note trống"
+                    Content="✨ AI Quét ảnh"
                     Margin="0,0,8,6"
-                    Click="NewEmpty_Click"/>
+                    ToolTip="Phân tích ảnh trong Clipboard hoặc chọn file ảnh để tạo lịch nhắc"
+                    Click="AiScanImage_Click"/>
             <Button x:Name="ToggleAllButton"
                     Style="{StaticResource ActionButtonStyle}"
                     Content="Ẩn tất cả"
@@ -120,7 +136,7 @@
                     Click="ToggleAll_Click"/>
         </WrapPanel>
 
-        <!-- Notes List -->
+        <!-- Content Area (Notes Tab & Reminders Tab) -->
         <Border Grid.Row="2"
                 Background="#121215"
                 BorderBrush="#27272A"
@@ -128,108 +144,187 @@
                 CornerRadius="8"
                 Padding="8">
             <Grid>
-                <ScrollViewer VerticalScrollBarVisibility="Auto">
-                    <ItemsControl x:Name="NotesItemsControl">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <Border Background="#202024"
-                                        BorderBrush="#2E2E34"
-                                        BorderThickness="1"
-                                        CornerRadius="6"
-                                        Padding="10"
-                                        Margin="0,0,0,8">
-                                    <Grid>
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="96"/>
-                                            <ColumnDefinition Width="*"/>
-                                            <ColumnDefinition Width="Auto"/>
-                                        </Grid.ColumnDefinitions>
+                <!-- Notes List -->
+                <Grid x:Name="NotesTabPanel">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        <ItemsControl x:Name="NotesItemsControl">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Background="#202024"
+                                            BorderBrush="#2E2E34"
+                                            BorderThickness="1"
+                                            CornerRadius="6"
+                                            Padding="10"
+                                            Margin="0,0,0,8">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="96"/>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
 
-                                        <!-- Thumbnail -->
-                                        <Border Grid.Column="0"
-                                                Width="88"
-                                                Height="56"
-                                                Background="#141417"
-                                                CornerRadius="4"
-                                                ClipToBounds="True">
-                                            <Grid>
-                                                <Image Source="{Binding Thumbnail}"
-                                                       Stretch="Uniform"
-                                                       RenderOptions.BitmapScalingMode="HighQuality"/>
-                                                <TextBlock Text="{Binding EmptyBadgeText}"
-                                                           Visibility="{Binding EmptyBadgeVisibility}"
-                                                           Foreground="#A1A1AA"
-                                                           FontSize="12"
+                                            <!-- Thumbnail -->
+                                            <Border Grid.Column="0"
+                                                    Width="88"
+                                                    Height="56"
+                                                    Background="#141417"
+                                                    CornerRadius="4"
+                                                    ClipToBounds="True">
+                                                <Grid>
+                                                    <Image Source="{Binding Thumbnail}"
+                                                           Stretch="Uniform"
+                                                           RenderOptions.BitmapScalingMode="HighQuality"/>
+                                                    <TextBlock Text="{Binding EmptyBadgeText}"
+                                                               Visibility="{Binding EmptyBadgeVisibility}"
+                                                               Foreground="#A1A1AA"
+                                                               FontSize="12"
+                                                               FontWeight="SemiBold"
+                                                               HorizontalAlignment="Center"
+                                                               VerticalAlignment="Center"/>
+                                                </Grid>
+                                            </Border>
+
+                                            <!-- Info -->
+                                            <StackPanel Grid.Column="1"
+                                                        VerticalAlignment="Center"
+                                                        Margin="10,0,10,0">
+                                                <TextBlock Text="{Binding Title}"
                                                            FontWeight="SemiBold"
-                                                           HorizontalAlignment="Center"
-                                                           VerticalAlignment="Center"/>
-                                            </Grid>
-                                        </Border>
+                                                           FontSize="13"
+                                                           Foreground="#F4F4F5"/>
+                                                <TextBlock Text="{Binding Subtitle}"
+                                                           FontSize="11.5"
+                                                           Foreground="#A1A1AA"
+                                                           Margin="0,3,0,0"/>
+                                                <TextBlock Text="{Binding StatusText}"
+                                                           FontSize="11"
+                                                           Foreground="#71717A"
+                                                           Margin="0,2,0,0"/>
+                                            </StackPanel>
 
-                                        <!-- Info -->
-                                        <StackPanel Grid.Column="1"
-                                                    VerticalAlignment="Center"
-                                                    Margin="10,0,10,0">
-                                            <TextBlock Text="{Binding Title}"
-                                                       FontWeight="SemiBold"
-                                                       FontSize="13"
-                                                       Foreground="#F4F4F5"/>
-                                            <TextBlock Text="{Binding Subtitle}"
-                                                       FontSize="11.5"
-                                                       Foreground="#A1A1AA"
-                                                       Margin="0,3,0,0"/>
-                                            <TextBlock Text="{Binding StatusText}"
-                                                       FontSize="11"
-                                                       Foreground="#71717A"
-                                                       Margin="0,2,0,0"/>
-                                        </StackPanel>
+                                            <!-- Row Actions -->
+                                            <StackPanel Grid.Column="2"
+                                                        Orientation="Horizontal"
+                                                        VerticalAlignment="Center">
+                                                <Button Style="{StaticResource SmallIconButtonStyle}"
+                                                        Content="✨ AI"
+                                                        ToolTip="AI trích xuất lịch nhắc từ note này"
+                                                        Margin="0,0,6,0"
+                                                        Tag="{Binding Window}"
+                                                        Click="RowAiExtract_Click"/>
+                                                <Button Style="{StaticResource SmallIconButtonStyle}"
+                                                        Content="{Binding VisibilityButtonText}"
+                                                        ToolTip="Ẩn hoặc hiện note này"
+                                                        Margin="0,0,6,0"
+                                                        Tag="{Binding Window}"
+                                                        Click="RowToggleVisible_Click"/>
+                                                <Button Style="{StaticResource SmallIconButtonStyle}"
+                                                        Content="{Binding PinButtonText}"
+                                                        Background="{Binding PinButtonBackground}"
+                                                        ToolTip="Bật/tắt Always on Top"
+                                                        Margin="0,0,6,0"
+                                                        Tag="{Binding Window}"
+                                                        Click="RowTogglePin_Click"/>
+                                                <Button Style="{StaticResource SmallIconButtonStyle}"
+                                                        Content="1:1"
+                                                        ToolTip="Đưa về đúng kích thước gốc 1:1"
+                                                        Margin="0,0,6,0"
+                                                        Tag="{Binding Window}"
+                                                        Click="RowResetSize_Click"/>
+                                                <Button Style="{StaticResource SmallIconButtonStyle}"
+                                                        Content="Xóa"
+                                                        Background="#3B1D1D"
+                                                        BorderBrush="#7F1D1D"
+                                                        Foreground="#FCA5A5"
+                                                        ToolTip="Đóng và xóa note này"
+                                                        Tag="{Binding Window}"
+                                                        Click="RowDelete_Click"/>
+                                            </StackPanel>
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
 
-                                        <!-- Row Actions -->
-                                        <StackPanel Grid.Column="2"
-                                                    Orientation="Horizontal"
-                                                    VerticalAlignment="Center">
-                                            <Button Style="{StaticResource SmallIconButtonStyle}"
-                                                    Content="{Binding VisibilityButtonText}"
-                                                    ToolTip="Ẩn hoặc hiện note này"
-                                                    Margin="0,0,6,0"
-                                                    Tag="{Binding Window}"
-                                                    Click="RowToggleVisible_Click"/>
-                                            <Button Style="{StaticResource SmallIconButtonStyle}"
-                                                    Content="{Binding PinButtonText}"
-                                                    Background="{Binding PinButtonBackground}"
-                                                    ToolTip="Bật/tắt Always on Top"
-                                                    Margin="0,0,6,0"
-                                                    Tag="{Binding Window}"
-                                                    Click="RowTogglePin_Click"/>
-                                            <Button Style="{StaticResource SmallIconButtonStyle}"
-                                                    Content="1:1"
-                                                    ToolTip="Đưa về đúng kích thước gốc 1:1"
-                                                    Margin="0,0,6,0"
-                                                    Tag="{Binding Window}"
-                                                    Click="RowResetSize_Click"/>
-                                            <Button Style="{StaticResource SmallIconButtonStyle}"
-                                                    Content="Xóa"
-                                                    Background="#3B1D1D"
-                                                    BorderBrush="#7F1D1D"
-                                                    Foreground="#FCA5A5"
-                                                    ToolTip="Đóng và xóa note này"
-                                                    Tag="{Binding Window}"
-                                                    Click="RowDelete_Click"/>
-                                        </StackPanel>
-                                    </Grid>
-                                </Border>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                </ScrollViewer>
+                    <TextBlock x:Name="EmptyListText"
+                               Text="Chưa có note nào. Hãy bấm '+ Dán từ Clipboard' hoặc kéo thả ảnh vào đây."
+                               Foreground="#71717A"
+                               FontSize="12.5"
+                               HorizontalAlignment="Center"
+                               VerticalAlignment="Center"
+                               Visibility="Collapsed"/>
+                </Grid>
 
-                <TextBlock x:Name="EmptyListText"
-                           Text="Chưa có note nào. Hãy bấm '+ Dán từ Clipboard' hoặc kéo thả ảnh vào đây."
-                           Foreground="#71717A"
-                           FontSize="12.5"
-                           HorizontalAlignment="Center"
-                           VerticalAlignment="Center"
-                           Visibility="Collapsed"/>
+                <!-- Reminders List -->
+                <Grid x:Name="RemindersTabPanel" Visibility="Collapsed">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        <ItemsControl x:Name="RemindersItemsControl">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Background="#202024"
+                                            BorderBrush="#2E2E34"
+                                            BorderThickness="1"
+                                            CornerRadius="6"
+                                            Padding="10"
+                                            Margin="0,0,0,8">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+
+                                            <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,10,0">
+                                                <TextBlock Text="{Binding Title}"
+                                                           FontWeight="SemiBold"
+                                                           FontSize="13"
+                                                           Foreground="{Binding TitleBrush}"
+                                                           TextDecorations="{Binding TitleDecoration}"/>
+                                                <TextBlock Text="{Binding TimeAndLocation}"
+                                                           FontSize="11.5"
+                                                           Foreground="#93C5FD"
+                                                           Margin="0,3,0,0"/>
+                                                <TextBlock Text="{Binding DetailsText}"
+                                                           FontSize="11"
+                                                           Foreground="#A1A1AA"
+                                                           Margin="0,2,0,0"/>
+                                            </StackPanel>
+
+                                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                                <Button Style="{StaticResource SmallIconButtonStyle}"
+                                                        Content="{Binding CompleteButtonText}"
+                                                        Margin="0,0,6,0"
+                                                        Tag="{Binding Model}"
+                                                        Click="ReminderToggleComplete_Click"/>
+                                                <Button Style="{StaticResource SmallIconButtonStyle}"
+                                                        Content="Ghim Note"
+                                                        ToolTip="Tạo 1 Note chữ cho lịch nhắc này lên Desktop"
+                                                        Margin="0,0,6,0"
+                                                        Tag="{Binding Model}"
+                                                        Click="ReminderPinAsNote_Click"/>
+                                                <Button Style="{StaticResource SmallIconButtonStyle}"
+                                                        Content="Xóa"
+                                                        Background="#3B1D1D"
+                                                        BorderBrush="#7F1D1D"
+                                                        Foreground="#FCA5A5"
+                                                        Tag="{Binding Model}"
+                                                        Click="ReminderDelete_Click"/>
+                                            </StackPanel>
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+
+                    <TextBlock x:Name="EmptyRemindersText"
+                               Text="Chưa có lịch nhắc nào. Hãy bấm '✨ AI Quét ảnh' hoặc chuột phải lên note -> '✨ AI Tạo lịch nhắc'."
+                               Foreground="#71717A"
+                               FontSize="12.5"
+                               HorizontalAlignment="Center"
+                               VerticalAlignment="Center"
+                               Visibility="Collapsed"/>
+                </Grid>
             </Grid>
         </Border>
 

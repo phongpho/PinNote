@@ -702,9 +702,14 @@ public partial class NoteWindow : Window
         }
     }
 
+    public string GetFullPlainText()
+    {
+        return new TextRange(NoteRichTextBox.Document.ContentStart, NoteRichTextBox.Document.ContentEnd).Text.Trim();
+    }
+
     private void UpdatePlainTextPreview()
     {
-        string text = new TextRange(NoteRichTextBox.Document.ContentStart, NoteRichTextBox.Document.ContentEnd).Text.Trim();
+        string text = GetFullPlainText();
         if (text.Length > 100)
             text = text[..100];
         _item.TextContent = text;
@@ -888,6 +893,11 @@ public partial class NoteWindow : Window
         {
             SetImageFromFile(dialog.FileName);
         }
+    }
+
+    private async void AiExtractMenuItem_Click(object sender, RoutedEventArgs e)
+    {
+        await _manager.AnalyzeNoteWithAiAsync(this);
     }
 
     private void NewFromClipboardMenuItem_Click(object sender, RoutedEventArgs e) => _manager.CreateNoteFromClipboard();

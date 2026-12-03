@@ -1,14 +1,18 @@
+using System.IO;
 using System.Windows;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using PinNote.Models;
 using PinNote.Views;
+using MessageBox = System.Windows.MessageBox;
 
 namespace PinNote.Services;
 
 public sealed class NoteManager
 {
     private readonly StorageService _storage;
+    private readonly AiService? _aiService;
+    private readonly ReminderService? _reminderService;
     private readonly List<NoteWindow> _windows = [];
     private readonly DispatcherTimer _saveTimer;
     private bool _notesVisible = true;
@@ -19,9 +23,11 @@ public sealed class NoteManager
     public IReadOnlyList<NoteWindow> Windows => _windows;
     public bool AreNotesVisible => _notesVisible;
 
-    public NoteManager(StorageService storage)
+    public NoteManager(StorageService storage, AiService? aiService = null, ReminderService? reminderService = null)
     {
         _storage = storage;
+        _aiService = aiService;
+        _reminderService = reminderService;
         _saveTimer = new DispatcherTimer
         {
             Interval = TimeSpan.FromMilliseconds(300)
@@ -183,5 +189,91 @@ public sealed class NoteManager
         Rect workArea = SystemParameters.WorkArea;
         int offset = (_windows.Count % 8) * 28;
         return (workArea.Left + 80 + offset, workArea.Top + 80 + offset);
+    }
+
+    public async Task AnalyzeNoteWithAiAsync(NoteWindow window)
+    {
+        if (_aiService is null || _reminderService is null)
+            return;
+
+        try
+        {
+            List<ReminderItem> extracted;
+            if (window.Item.IsTextNote)
+            {
+                string text = window.GetFullPlainText();
+                extracted = await _aiService.ExtractFromTextAsync(text, window.NoteId);
+            }
+            else if (window.CurrentBitmap is not null)
+            {
+                byte[] bytes = EncodeBitmapToPng(window.CurrentBitmap);
+                extracted = await _aiService.ExtractFromImageAsync(bytes, "image/png", window.NoteId);
+            }
+            else
+            {
+                MessageBox.Show("Note này chưa có ảnh hoặc nội dung chữ để AI phân tích.", "PinNote AI", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+
+            ShowPreviewAndSave(extracted);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(ex.Message, "Lỗi AI", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    public async Task AnalyzeImageBytesWithAiAsync(byte[] imageBytes, string mimeType)
+    {
+        if (_aiService is null || _reminderService is null)
+            return;
+
+        try
+        {
+            List<ReminderItem> extracted = await _aiService.ExtractFromImageAsync(imageBytes, mimeType);
+            ShowPreviewAndSave(extracted);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(ex.Message, "Lỗi AI", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private void ShowPreviewAndSave(List<ReminderItem> extracted)
+    {
+        if (_reminderService is null)
+            return;
+
+        if (extracted.Count == 0)
+        {
+            MessageBox.Show("AI không tìm thấy sự kiện hay lịch hẹn nào trong nội dung này.", "PinNote AI", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        var preview = new AiReminderPreviewWindow(extracted);
+        if (preview.ShowDialog() == true && preview.SelectedReminders.Count > 0)
+        {
+            _reminderService.AddReminders(preview.SelectedReminders);
+            NotifyMessage?.Invoke($"Đã lưu {preview.SelectedReminders.Count} lịch nhắc thông minh.");
+
+            if (preview.AlsoCreateTextNote)
+            {
+                string summary = string.Join("\n", preview.SelectedReminders.Select(r =>
+                {
+                    string loc = string.IsNullOrWhiteSpace(r.Location) ? "" : $" ({r.Location})";
+                    return $"• {r.EventTime:dd/MM HH:mm} — {r.Title}{loc}";
+                }));
+                CreateTextNote(summary);
+            }
+        }
+    }
+
+    public static byte[] EncodeBitmapToPng(BitmapSource source)
+    {
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(source));
+        using var ms = new MemoryStream();
+        encoder.Save(ms);
+        return ms.ToArray();
     }
 }

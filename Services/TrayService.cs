@@ -14,7 +14,7 @@ public sealed class TrayService : IDisposable
     private readonly Action _openManagerAction;
     private readonly Action _exitAction;
 
-    public TrayService(NoteManager manager, Action openManagerAction, Action exitAction)
+    public TrayService(NoteManager manager, ReminderService reminderService, Action openManagerAction, Action exitAction)
     {
         _manager = manager;
         _openManagerAction = openManagerAction;
@@ -84,6 +84,9 @@ public sealed class TrayService : IDisposable
 
         _manager.NotifyMessage += message =>
             _notifyIcon.ShowBalloonTip(2500, "PinNote", message, ToolTipIcon.Info);
+
+        reminderService.ReminderNotification += (title, body) =>
+            _notifyIcon.ShowBalloonTip(5000, title, body, ToolTipIcon.Info);
     }
 
     private void OpenImageFileDialog()

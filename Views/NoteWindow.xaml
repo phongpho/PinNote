@@ -88,6 +88,8 @@
                 <MenuItem Header="50%" Tag="0.5" Click="OpacityMenuItem_Click"/>
             </MenuItem>
             <Separator/>
+            <MenuItem Header="✨ AI Tạo lịch nhắc" Click="AiExtractMenuItem_Click"/>
+            <Separator/>
             <MenuItem Header="Paste Image (Ctrl+V)" Click="PasteIntoNoteMenuItem_Click"/>
             <MenuItem Header="Open Image File..." Click="OpenFileMenuItem_Click"/>
             <MenuItem Header="New Note from Clipboard" Click="NewFromClipboardMenuItem_Click"/>

@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using System.Text;
 
 namespace PinNote.Interop;
 
@@ -68,5 +69,116 @@ internal static class Win32Interop
     public static void SendToDesktopBottom(IntPtr hwnd)
     {
         SetWindowPos(hwnd, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct DATA_BLOB
+    {
+        public int cbData;
+        public IntPtr pbData;
+    }
+
+    [DllImport("crypt32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool CryptProtectData(
+        ref DATA_BLOB pDataIn,
+        string? szDataDescr,
+        IntPtr pOptionalEntropy,
+        IntPtr pvReserved,
+        IntPtr pPromptStruct,
+        int dwFlags,
+        out DATA_BLOB pDataOut);
+
+    [DllImport("crypt32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool CryptUnprotectData(
+        ref DATA_BLOB pDataIn,
+        IntPtr ppszDataDescr,
+        IntPtr pOptionalEntropy,
+        IntPtr pvReserved,
+        IntPtr pPromptStruct,
+        int dwFlags,
+        out DATA_BLOB pDataOut);
+
+    [DllImport("kernel32.dll")]
+    private static extern IntPtr LocalFree(IntPtr hMem);
+
+    public static string ProtectString(string plainText)
+    {
+        if (string.IsNullOrEmpty(plainText))
+            return string.Empty;
+
+        byte[] inputBytes = Encoding.UTF8.GetBytes(plainText);
+        var inBlob = new DATA_BLOB
+        {
+            cbData = inputBytes.Length,
+            pbData = Marshal.AllocHGlobal(inputBytes.Length)
+        };
+
+        try
+        {
+            Marshal.Copy(inputBytes, 0, inBlob.pbData, inputBytes.Length);
+            if (!CryptProtectData(ref inBlob, "PinNote", IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, 0, out DATA_BLOB outBlob))
+                return string.Empty;
+
+            try
+            {
+                byte[] outputBytes = new byte[outBlob.cbData];
+                Marshal.Copy(outBlob.pbData, outputBytes, 0, outBlob.cbData);
+                return Convert.ToBase64String(outputBytes);
+            }
+            finally
+            {
+                LocalFree(outBlob.pbData);
+            }
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(inBlob.pbData);
+        }
+    }
+
+    public static string UnprotectString(string protectedBase64)
+    {
+        if (string.IsNullOrWhiteSpace(protectedBase64))
+            return string.Empty;
+
+        byte[] inputBytes;
+        try
+        {
+            inputBytes = Convert.FromBase64String(protectedBase64);
+        }
+        catch
+        {
+            return string.Empty;
+        }
+
+        var inBlob = new DATA_BLOB
+        {
+            cbData = inputBytes.Length,
+            pbData = Marshal.AllocHGlobal(inputBytes.Length)
+        };
+
+        try
+        {
+            Marshal.Copy(inputBytes, 0, inBlob.pbData, inputBytes.Length);
+            if (!CryptUnprotectData(ref inBlob, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, 0, out DATA_BLOB outBlob))
+                return string.Empty;
+
+            try
+            {
+                byte[] outputBytes = new byte[outBlob.cbData];
+                Marshal.Copy(outBlob.pbData, outputBytes, 0, outBlob.cbData);
+                return Encoding.UTF8.GetString(outputBytes);
+            }
+            finally
+            {
+                LocalFree(outBlob.pbData);
+            }
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(inBlob.pbData);
+        }
     }
 }

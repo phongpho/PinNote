@@ -12,6 +12,9 @@ public partial class App : System.Windows.Application
 
     private Mutex? _instanceMutex;
     private StorageService? _storage;
+    private SettingsService? _settingsService;
+    private AiService? _aiService;
+    private ReminderService? _reminderService;
     private NoteManager? _manager;
     private TrayService? _tray;
     private ManagerWindow? _managerWindow;
@@ -29,11 +32,15 @@ public partial class App : System.Windows.Application
         }
 
         _storage = new StorageService();
-        _manager = new NoteManager(_storage);
-        _tray = new TrayService(_manager, ShowManagerWindow, ExitApplication);
+        _settingsService = new SettingsService();
+        _aiService = new AiService(_settingsService);
+        _reminderService = new ReminderService();
+        _manager = new NoteManager(_storage, _aiService, _reminderService);
+        _tray = new TrayService(_manager, _reminderService, ShowManagerWindow, ExitApplication);
 
         RegisterGlobalHotkey();
         _manager.RestoreOrCreateInitial();
+        _reminderService.CheckStartupReminders();
 
         bool startMinimized = e.Args.Any(arg =>
             string.Equals(arg, "--minimized", StringComparison.OrdinalIgnoreCase));
@@ -45,15 +52,16 @@ public partial class App : System.Windows.Application
 
     private void ShowManagerWindow()
     {
-        if (_manager is null)
+        if (_manager is null || _settingsService is null || _aiService is null || _reminderService is null)
             return;
 
         if (_managerWindow is null)
         {
-            _managerWindow = new ManagerWindow(_manager, ExitApplication);
+            _managerWindow = new ManagerWindow(_manager, _settingsService, _aiService, _reminderService, ExitApplication);
         }
 
         _managerWindow.RefreshList();
+        _managerWindow.RefreshReminders();
         if (!_managerWindow.IsVisible)
             _managerWindow.Show();
 
@@ -106,6 +114,9 @@ public partial class App : System.Windows.Application
             _hotkeySource = null;
         }
 
+        _reminderService?.Dispose();
+        _reminderService = null;
+
         _tray?.Dispose();
         _tray = null;
 
@@ -119,6 +130,7 @@ public partial class App : System.Windows.Application
     protected override void OnExit(ExitEventArgs e)
     {
         _manager?.FlushSave();
+        _reminderService?.Dispose();
         _tray?.Dispose();
         _hotkeySource?.Dispose();
         base.OnExit(e);
